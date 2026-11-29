@@ -31,7 +31,7 @@ public class SubmissionService {
         }
 
         LocalDate effectiveDeadline = resolveDeadline(team, exerciseName, deadline);
-        double effectiveScore = isLate(effectiveDeadline) ? Math.min(score, 1.0) : score;
+        double effectiveScore = effectiveScore(deadline, score);
 
         Exercise exercise = new Exercise(exerciseName, effectiveDeadline);
         Submission submission = new Submission(storage.nextId(), team, exercise, effectiveScore);
@@ -40,6 +40,19 @@ public class SubmissionService {
         storage.add(submission);
 
         return submission;
+    }
+
+    /// сколько попыток уже было
+    public int attempts(List<String> surnames, String exerciseName) {
+        // использует одноименную функцию из банка сдач
+        return storage.attempts(new Team(surnames), exerciseName);
+    }
+
+    /// какой дедлайн уже стоит, чтобы не спрашивать при второй и третьей попытках
+    public LocalDate deadlineFor(List<String> surnames, String exerciseName) {
+        Submission previous = storage.findSubmission(new Team(surnames), exerciseName);
+        if (previous == null) return null;
+        return previous.exercise().deadline();
     }
 
     /// дедлайн: уже есть у команды → его; иначе переданный; иначе +3 недели
@@ -54,6 +67,12 @@ public class SubmissionService {
         return LocalDate.now().plusWeeks(3);
     }
 
+    /// какой балл реально запишется
+    public double effectiveScore(LocalDate deadline, double score) {
+        return isLate(deadline) ? Math.min(score, 1.0) : score;
+    }
+
+    /// пропущен ли дедлайн?
     private boolean isLate(LocalDate deadline) {
         return LocalDate.now().isAfter(deadline);
     }
