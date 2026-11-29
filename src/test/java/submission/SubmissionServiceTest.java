@@ -1,12 +1,12 @@
 package submission;
 
+import console.FakeExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sheets.ResultExporter;
 import storage.Exercise;
 import storage.Storage;
 import storage.Team;
-import console.FakeExporter;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -19,6 +19,9 @@ class SubmissionServiceTest {
     private FakeExporter exporter;
     private SubmissionService service;
 
+    // дедлайн в будущем, чтобы правило «после дедлайна максимум 1» не мешало
+    private final LocalDate future = LocalDate.now().plusWeeks(1);
+
     @BeforeEach
     void setUp() {
         storage = new Storage();
@@ -26,47 +29,117 @@ class SubmissionServiceTest {
         service = new SubmissionService(storage, exporter);
     }
 
-    // 1. проверка присваивания следующего айди
+    // проверка присваивания следующего айди
     @Test
     void assignsSequentialIds() throws Exception {
         Submission first = service.createSubmission(
-                List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+                List.of("Иванов"), "ООП", future, 2.0);
         Submission second = service.createSubmission(
-                List.of("Петров"), "ООП", LocalDate.of(2026, 9, 24), 1.5);
+                List.of("Петров"), "ООП", future, 1.5);
 
         assertEquals(1, first.id());
         assertEquals(2, second.id());
     }
 
-    // 2. продолжение айди после создания сторадж
+    // продолжение айди после создания сторадж
     @Test
     void continuesIdsAfterInit() throws Exception {
         storage.init(List.of(
                 new Submission(3, new Team(List.of("Иванов")),
-                        new Exercise("ООП", LocalDate.of(2026, 9, 24)), 2.0),
+                        new Exercise("ООП", future), 2.0),
                 new Submission(7, new Team(List.of("Петров")),
-                        new Exercise("ООП", LocalDate.of(2026, 9, 24)), 1.0)
+                        new Exercise("ООП", future), 1.0)
         ));
 
         Submission created = service.createSubmission(
-                List.of("Сидоров"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+                List.of("Сидоров"), "ООП", future, 2.0);
 
         assertEquals(8, created.id());
         assertEquals(created, storage.getByID(8));
     }
 
-    // 3. проверка на дубликаты
+    // три попытки можно, четвёртая блокируется
     @Test
-    void rejectsDuplicateWithoutAddingSecondCopy() throws Exception {
-        service.createSubmission(List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+    void blocksFourthAttempt() throws Exception {
+        service.createSubmission(List.of("Иванов"), "ООП", future, 1.0);
+        service.createSubmission(List.of("Иванов"), "ООП", future, 1.5);
+        service.createSubmission(List.of("Иванов"), "ООП", future, 2.0);
 
         assertThrows(IllegalArgumentException.class, () ->
-                service.createSubmission(List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 1.0));
+                service.createSubmission(List.of("Иванов"), "ООП", future, 2.0));
 
-        assertEquals(1, storage.getAll().size());
+        assertEquals(3, storage.getAll().size());
     }
 
-    // 4. переписывание итогов
+    // порядок фамилий и регистр задачи не создают новую команду
+    @Test
+    void teamOrderDoesNotResetAttempts() throws Exception {
+        service.createSubmission(List.of("Иванов", "Петров"), "ООП", future, 1.0);
+        service.createSubmission(List.of("Петров", "Иванов"), "ооп", future, 1.5);
+        service.createSubmission(List.of("Иванов", "Петров"), "ООП", future, 2.0);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                service.createSubmission(List.of("Петров", "Иванов"), "ООП", future, 2.0));
+    }
+
+    // дедлайн фиксируется на первой попытке и переиспользуется
+    @Test
+    void reusesDeadlineForSameTeamAndTask() throws Exception {
+        LocalDate firstDeadline = LocalDate.now().plusWeeks(2);
+        LocalDate otherDeadline = LocalDate.now().plusWeeks(5);
+
+        Submission first = service.createSubmission(
+                List.of("Иванов"), "ООП", firstDeadline, 1.0);
+        Submission second = service.createSubmission(
+                List.of("Иванов"), "ООП", otherDeadline, 1.5);
+
+        assertEquals(firstDeadline, first.exercise().deadline());
+        assertEquals(firstDeadline, second.exercise().deadline());
+    }
+
+    // у разных команд свои дедлайны
+    @Test
+    void differentTeamsKeepDifferentDeadlines() throws Exception {
+        LocalDate firstDeadline = LocalDate.now().plusWeeks(2);
+        LocalDate secondDeadline = LocalDate.now().plusWeeks(4);
+
+        Submission first = service.createSubmission(
+                List.of("Иванов"), "ООП", firstDeadline, 2.0);
+        Submission second = service.createSubmission(
+                List.of("Петров"), "ООП", secondDeadline, 2.0);
+
+        assertEquals(firstDeadline, first.exercise().deadline());
+        assertEquals(secondDeadline, second.exercise().deadline());
+    }
+
+    // пустой дедлайн → сегодня + 3 недели
+    @Test
+    void defaultsDeadlineToThreeWeeks() throws Exception {
+        Submission created = service.createSubmission(
+                List.of("Иванов"), "ООП", null, 2.0);
+
+        assertEquals(LocalDate.now().plusWeeks(3), created.exercise().deadline());
+    }
+
+    // после дедлайна максимум 1
+    @Test
+    void lateSubmissionIsCappedAtOne() throws Exception {
+        Submission created = service.createSubmission(
+                List.of("Иванов"), "ООП", LocalDate.now().minusDays(1), 2.0);
+
+        assertEquals(1.0, created.score(), 0.0001);
+    }
+
+    // до дедлайна балл сохраняется
+    @Test
+    void onTimeSubmissionKeepsScore() throws Exception {
+        Submission created = service.createSubmission(
+                List.of("Иванов"), "ООП", future, 2.0);
+
+        assertEquals(2.0, created.score(), 0.0001);
+    }
+
+    // переписывание итогов
     @Test
     void rewriteSummaryDelegatesToExporter() throws Exception {
         service.rewriteSummary();
@@ -74,11 +147,11 @@ class SubmissionServiceTest {
         assertEquals(1, exporter.getRewriteSummaryCalls());
     }
 
-    // 5. удаление убирает запись из Storage и зовёт таблицу
+    // удаление убирает запись из Storage и зовёт таблицу
     @Test
     void deleteRemovesFromStorageAndSheet() throws Exception {
         Submission created = service.createSubmission(
-                List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+                List.of("Иванов"), "ООП", future, 2.0);
 
         service.deleteSubmission(created);
 
@@ -87,11 +160,11 @@ class SubmissionServiceTest {
         assertEquals(1, exporter.getRewriteSummaryCalls());
     }
 
-    // 6. если таблица не удалила, Storage не трогаем
+    // если таблица не удалила, Storage не трогаем
     @Test
     void deleteFailureKeepsStorage() {
         Submission created = new Submission(1, new Team(List.of("Иванов")),
-                new Exercise("ООП", LocalDate.of(2026, 9, 24)), 2.0);
+                new Exercise("ООП", future), 2.0);
         storage.init(List.of(created));
 
         ResultExporter failing = new ResultExporter() {

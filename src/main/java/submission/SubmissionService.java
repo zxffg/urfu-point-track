@@ -9,9 +9,9 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 
+/// место для хранения правил сдач
 public class SubmissionService {
     private final Storage storage;
-    // Интерфейс SheetsExporter
     private final ResultExporter exporter;
 
     public SubmissionService(Storage storage, ResultExporter exporter) {
@@ -19,17 +19,22 @@ public class SubmissionService {
         this.exporter = exporter;
     }
 
-    // Добавление Submission в таблицу
+    /// Добавление Submission в таблицу
     public Submission createSubmission(List<String> surnames,
                                        String exerciseName,
                                        LocalDate deadline,
                                        double score) throws IOException {
         Team team = new Team(surnames);
-        // если такая задача уже есть, то переиспользуем ее
-        Exercise exercise = storage.findExercise(exerciseName)
-                .orElseGet(() -> new Exercise(exerciseName, deadline));
 
-        Submission submission = new Submission(storage.nextId(), team, exercise, score);
+        if (storage.attempts(team, exerciseName) >= 3) {
+            throw new IllegalArgumentException("Использовано 3 попытки: больше сдать нельзя.");
+        }
+
+        LocalDate effectiveDeadline = resolveDeadline(team, exerciseName, deadline);
+        double effectiveScore = isLate(effectiveDeadline) ? Math.min(score, 1.0) : score;
+
+        Exercise exercise = new Exercise(exerciseName, effectiveDeadline);
+        Submission submission = new Submission(storage.nextId(), team, exercise, effectiveScore);
 
         exporter.export(submission);
         storage.add(submission);
@@ -37,12 +42,28 @@ public class SubmissionService {
         return submission;
     }
 
-    // Использует getAll() из Storage.java
+    /// дедлайн: уже есть у команды → его; иначе переданный; иначе +3 недели
+    private LocalDate resolveDeadline(Team team, String exerciseName, LocalDate deadline) {
+        Submission previous = storage.findSubmission(team, exerciseName);
+        if (previous != null) {
+            return previous.exercise().deadline();
+        }
+        if (deadline != null) {
+            return deadline;
+        }
+        return LocalDate.now().plusWeeks(3);
+    }
+
+    private boolean isLate(LocalDate deadline) {
+        return LocalDate.now().isAfter(deadline);
+    }
+
+    /// Использует getAll() из Storage.java
     public List<Submission> getAllSubmissions() {
         return storage.getAll();
     }
 
-    // удаление: сначала таблица, потом Storage, потом итоги
+    /// удаление: сначала таблица, потом Storage, потом итоги
     public void deleteSubmission(Submission submission) throws IOException {
         exporter.deleteSubmission(submission);
         storage.remove(submission);
@@ -55,7 +76,7 @@ public class SubmissionService {
         }
     }
 
-    // перерасчет итогов
+    /// перерасчет итогов
     public void rewriteSummary() throws IOException {
         exporter.rewriteSummary();
     }
