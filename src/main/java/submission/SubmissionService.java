@@ -7,12 +7,15 @@ import storage.Team;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 /// место для хранения правил сдач
 public class SubmissionService {
     private final Storage storage;
     private final ResultExporter exporter;
+
+    public static final int MAX_ATTEMPTS = 3;
 
     public SubmissionService(Storage storage, ResultExporter exporter) {
         this.storage = storage;
@@ -30,10 +33,12 @@ public class SubmissionService {
             throw new IllegalArgumentException("Использовано 3 попытки: больше сдать нельзя.");
         }
 
-        LocalDate effectiveDeadline = resolveDeadline(team, exerciseName, deadline);
+        LocalDate existingDeadline = deadlineFor(team.surnames(), exerciseName);
+        deadline = existingDeadline != null ? existingDeadline
+                : (deadline != null ? deadline : LocalDate.now(ZoneId.of("Asia/Yekaterinburg")).plusWeeks(3L));
         double effectiveScore = effectiveScore(deadline, score);
 
-        Exercise exercise = new Exercise(exerciseName, effectiveDeadline);
+        Exercise exercise = new Exercise(exerciseName, deadline);
         Submission submission = new Submission(storage.nextId(), team, exercise, effectiveScore);
 
         exporter.export(submission);
@@ -55,25 +60,13 @@ public class SubmissionService {
         return previous.exercise().deadline();
     }
 
-    /// дедлайн: уже есть у команды → его; иначе переданный; иначе +3 недели
-    private LocalDate resolveDeadline(Team team, String exerciseName, LocalDate deadline) {
-        Submission previous = storage.findSubmission(team, exerciseName);
-        if (previous != null) {
-            return previous.exercise().deadline();
-        }
-        if (deadline != null) {
-            return deadline;
-        }
-        return LocalDate.now().plusWeeks(3);
-    }
-
     /// какой балл реально запишется
     public double effectiveScore(LocalDate deadline, double score) {
         return isLate(deadline) ? Math.min(score, 1.0) : score;
     }
 
     /// пропущен ли дедлайн?
-    private boolean isLate(LocalDate deadline) {
+    public boolean isLate(LocalDate deadline) {
         return LocalDate.now().isAfter(deadline);
     }
 

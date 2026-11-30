@@ -21,6 +21,8 @@ public class ConsoleHandlerTest {
     private Storage storage;
     private SubmissionService service;
 
+    private final LocalDate future = LocalDate.now().plusWeeks(1);
+
     @BeforeEach
     void setUp() {
         storage = new Storage();
@@ -32,40 +34,57 @@ public class ConsoleHandlerTest {
     @Test
     void validCreateSubmission() throws Exception {
         Submission result = service.createSubmission(
-                List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+                List.of("Иванов"), "ООП", future, 2.0);
 
         assertEquals(1, storage.getAll().size());
         assertTrue(storage.getAll().contains(result));
     }
 
-    // 2. Проверка, что переиспользуется существующая задача
+    // 2. Одна команда на одну задачу — дедлайн фиксируется и переиспользуется
     @Test
-    void reusesExistingExerciseAcrossSubmissions() throws Exception {
-        Submission first = service.createSubmission(
-                List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
-        Submission second = service.createSubmission(
-                List.of("Петров"), "ООП", LocalDate.of(2026, 9, 24), 1.5);
+    void sameTeamReusesDeadlineForSameTask() throws Exception {
+        LocalDate firstDeadline = LocalDate.now().plusWeeks(2);
 
-        assertSame(first.exercise(), second.exercise());
+        Submission first = service.createSubmission(
+                List.of("Иванов"), "ООП", firstDeadline, 2.0);
+        Submission second = service.createSubmission(
+                List.of("Иванов"), "ООП", LocalDate.now().plusWeeks(5), 1.5);
+
+        assertEquals(firstDeadline, first.exercise().deadline());
+        assertEquals(firstDeadline, second.exercise().deadline());
     }
 
-    // 3. Валидация
+    // 3. У разных команд свои дедлайны
+    @Test
+    void differentTeamsKeepDifferentDeadlines() throws Exception {
+        LocalDate firstDeadline = LocalDate.now().plusWeeks(2);
+        LocalDate secondDeadline = LocalDate.now().plusWeeks(4);
+
+        Submission first = service.createSubmission(
+                List.of("Иванов"), "ООП", firstDeadline, 2.0);
+        Submission second = service.createSubmission(
+                List.of("Петров"), "ООП", secondDeadline, 1.5);
+
+        assertEquals(firstDeadline, first.exercise().deadline());
+        assertEquals(secondDeadline, second.exercise().deadline());
+    }
+
+    // 4. Валидация
     @Test
     void throwsWhenTooManySurnames() {
-        assertThrows(IllegalArgumentException.class, () -> {
-            service.createSubmission(
-                    List.of("A", "B", "C", "D"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
-        });
+        assertThrows(IllegalArgumentException.class, () ->
+                service.createSubmission(
+                        List.of("A", "B", "C", "D"), "ООП", future, 2.0));
     }
 
-    // 4. Проверка вызова .exporter()
+    // 5. Проверка вызова .exporter()
     @Test
     void callsExporterOnEverySubmission() throws Exception {
         FakeExporter fakeExporter = new FakeExporter();
         SubmissionService service = new SubmissionService(storage, fakeExporter);
 
         Submission result = service.createSubmission(
-                List.of("Иванов"), "ООП", LocalDate.of(2026, 9, 24), 2.0);
+                List.of("Иванов"), "ООП", future, 2.0);
 
         assertEquals(1, fakeExporter.getExported().size());
         assertEquals(result, fakeExporter.getExported().get(0));

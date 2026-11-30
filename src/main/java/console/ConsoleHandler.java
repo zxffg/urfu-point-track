@@ -7,18 +7,19 @@ import submission.SubmissionService;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
-// Класс ConsoleHandler принимает ввод пользователя и создает запись
-// в таблице.
+/// Класс ConsoleHandler принимает ввод пользователя и создает запись
+/// в таблице.
 public class ConsoleHandler {
     private final SubmissionService service;
     private final Scanner scanner;
 
-    // Для валидации score
+    // Для валидации
     private static final double MAX_SCORE = 2.0;
 
     public ConsoleHandler(SubmissionService service) {
@@ -26,7 +27,7 @@ public class ConsoleHandler {
         this.scanner = new Scanner(System.in);
     }
 
-    // run() функция - старт и выбор менюшки
+    /// старт и менюшка в режиме работы терминала
     public void run() {
         while (true) {
             printMenu();
@@ -67,7 +68,7 @@ public class ConsoleHandler {
         }
     }
 
-    // Получение данных для метода createSubmission()
+    /// Ветвление "Добавить запись". Получаем данные для метода createSubmission()
     private void addSubmission() {
         // 1. фамилии
         System.out.println("Введите фамилии (от 1 до 3):");
@@ -82,26 +83,46 @@ public class ConsoleHandler {
 
         // 2. название задачи
         System.out.println("Введите название задачи:");
-        String exerciseName = scanner.nextLine();
+        String exerciseName = scanner.nextLine().trim();
         if (exerciseName.isBlank()) {
             System.out.println("Название задачи не может быть пустым.");
             return;
         }
 
-        // 3. дедлайн задачи
-        System.out.println("Введите дедлайн задачи в формате 'DD-MM-YYYY':");
-        LocalDate deadline;
-        try {
-            DateTimeFormatter formatter = DateTimeFormatter // форматирование дат
-                    .ofPattern("dd-MM-uuuu")
-                    .withResolverStyle(ResolverStyle.STRICT);
-            deadline = LocalDate.parse(scanner.nextLine().trim(), formatter);
-        } catch (DateTimeParseException e) {
-            System.out.println("Неверный формат. Ожжидается 'DD-MM-YYYY'.");
+        // 3. считаем попытки -> выходим из функции
+        int attempts = service.attempts(surnames, exerciseName) + 1;
+        if (attempts > SubmissionService.MAX_ATTEMPTS) {
+            System.out.println("Использовано 3 попытки. Больше сдать нельзя.");
             return;
         }
+        System.out.println("Попытка " + attempts + " из " + SubmissionService.MAX_ATTEMPTS);
 
-        // 4. оценка
+        // 4. дедлайн задачи
+        LocalDate existingDeadline = service.deadlineFor(surnames, exerciseName);
+        LocalDate deadline;
+        DateTimeFormatter formatter = DateTimeFormatter // форматирование дат
+                .ofPattern("dd-MM-uuuu")
+                .withResolverStyle(ResolverStyle.STRICT);
+
+        if (existingDeadline != null) {
+            System.out.println("Дедлайн уже задан: " + existingDeadline.format(formatter) + ". Оставьте пусто, чтобы сохранить или введите новый:");
+        } else {
+            System.out.println("Введите дедлайн задачи в формате 'DD-MM-YYYY' (пусто - сегодня + 3 недели):");
+        }
+        String input = scanner.nextLine().trim();
+        if (input.isBlank()) {
+            deadline = existingDeadline != null ? existingDeadline
+                    : LocalDate.now(ZoneId.of("Asia/Yekaterinburg")).plusWeeks(3L);
+        } else {
+            try {
+                deadline = LocalDate.parse(input, formatter);
+            } catch (DateTimeParseException e) {
+                System.out.println("Неверный формат. Ожидается 'DD-MM-YYYY'.");
+                return;
+            }
+        }
+
+        // 5. оценка
         System.out.println("Укажите количество баллов за задачу (от 0 до 2):");
         double score;
         try {
@@ -116,7 +137,13 @@ public class ConsoleHandler {
             return;
         }
 
-        // 5. создание Submission
+        double effectiveScore;
+        if (service.isLate(deadline)) {
+            effectiveScore = service.effectiveScore(deadline, score);
+            System.out.println("После дедлайна максимум 1 балл, будет записано " + effectiveScore);
+        }
+
+        // 6. создание Submission
         try {
             Submission submission = service.createSubmission(surnames, exerciseName, deadline, score);
             System.out.println("Успешно создана запись: команда - " + submission.team().surnames()
@@ -184,6 +211,7 @@ public class ConsoleHandler {
         List<Submission> submissions = service.getAllSubmissions();
         if (submissions.isEmpty()) {
             System.out.println("Нет ни одной записи.");
+            return;
         }
 
         for (Submission sub : submissions) {

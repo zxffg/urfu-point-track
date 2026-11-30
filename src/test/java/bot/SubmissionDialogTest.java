@@ -26,49 +26,39 @@ class SubmissionDialogTest {
     private String fillUntilApproving() {
         dialog.handle("Иванов, Петров");
         dialog.handle("ООП");
-        dialog.handle("24-09-2026");
+        dialog.handle("24-09-2027");
         return dialog.handle("2");
     }
 
-    // 1. диалог начинается с ввода фамилий?
+    // 1. диалог начинается с ввода фамилий и идёт дальше
     @Test
     void startsAtSurnamesAndAdvances() {
-        assertEquals(DialogState.SURNAMES, dialog.state());
-
         String answer = dialog.handle("Иванов, Петров");
 
         assertTrue(answer.contains("название задачи"));
-        assertEquals(DialogState.EXERCISE_NAME, dialog.state());
         assertFalse(dialog.isFinished());
     }
 
-    // 2. падение при неверном вводе фамилий
+    // 2. неверные фамилии не пускают дальше
     @Test
     void invalidSurnamesKeepState() {
-        dialog.handle("");
-        assertEquals(DialogState.SURNAMES, dialog.state());
-
-        dialog.handle("А, Б, В, Г");
-        assertEquals(DialogState.SURNAMES, dialog.state());
+        assertTrue(dialog.handle("").contains("от 1 до 3"));
+        assertTrue(dialog.handle("А, Б, В, Г").contains("от 1 до 3"));
         assertFalse(dialog.isFinished());
 
-        dialog.handle("Иванов");
-        assertEquals(DialogState.EXERCISE_NAME, dialog.state());
+        assertTrue(dialog.handle("Иванов").contains("название задачи"));
     }
 
-    // 3. падение с неверным созданием Exercise
+    // 3. пустое название задачи не пускает дальше
     @Test
     void blankExerciseKeepsState() {
         dialog.handle("Иванов");
 
         assertTrue(dialog.handle("   ").contains("не может быть пустым"));
-        assertEquals(DialogState.EXERCISE_NAME, dialog.state());
-
-        dialog.handle("ООП");
-        assertEquals(DialogState.DEADLINE, dialog.state());
+        assertTrue(dialog.handle("ООП").contains("дедлайн"));
     }
 
-    // 4. падение с неверным дедлайном
+    // 4. неверный дедлайн не пускает дальше
     @Test
     void invalidDeadlineKeepsState() {
         dialog.handle("Иванов");
@@ -76,38 +66,34 @@ class SubmissionDialogTest {
 
         for (String value : List.of("2026-09-24", "31-02-2026", "1-1-2026")) {
             assertTrue(dialog.handle(value).contains("Неверный формат"));
-            assertEquals(DialogState.DEADLINE, dialog.state());
         }
 
-        dialog.handle("29-02-2024");
-        assertEquals(DialogState.SCORE, dialog.state());
+        assertTrue(dialog.handle("29-02-2024").contains("количество баллов"));
     }
 
-    // 5. падение с неверными баллами
+    // 5. неверные баллы не пускают дальше
     @Test
     void invalidScoreKeepsState() {
         dialog.handle("Иванов");
         dialog.handle("ООП");
-        dialog.handle("24-09-2026");
+        dialog.handle("24-09-2027");
 
         for (String value : List.of("abc", "-1", "2.1", "NaN")) {
-            dialog.handle(value);
-            assertEquals(DialogState.SCORE, dialog.state());
+            String answer = dialog.handle(value);
+            assertTrue(answer.contains("формат") || answer.contains("от 0 до 2"));
         }
 
-        dialog.handle("1,5");
-        assertEquals(DialogState.APPROVING, dialog.state());
+        assertTrue(dialog.handle("1,5").contains("Подтвердить"));
     }
 
-    // 6. содержит ли данные
+    // 6. в подтверждении есть введённые данные
     @Test
     void summaryContainsEnteredData() {
         String summary = fillUntilApproving();
 
-        assertEquals(DialogState.APPROVING, dialog.state());
         assertTrue(summary.contains("Иванов, Петров"));
         assertTrue(summary.contains("ООП"));
-        assertTrue(summary.contains("24-09-2026"));
+        assertTrue(summary.contains("24-09-2027"));
         assertTrue(summary.contains("2.0"));
         assertTrue(summary.contains("Подтвердить"));
     }
@@ -126,10 +112,10 @@ class SubmissionDialogTest {
 
         Submission created = storage.getAll().getFirst();
         assertEquals(1, created.id());
-        assertEquals(2.0, created.score());
+        assertEquals(2.0, created.score(), 0.0001);
     }
 
-    // 8. отмена и не создалась сдача задания
+    // 8. отмена не создаёт запись
     @Test
     void noCancelsAndDoesNotCreate() {
         fillUntilApproving();
@@ -142,14 +128,13 @@ class SubmissionDialogTest {
         assertTrue(exporter.getExported().isEmpty());
     }
 
-    // 9. неверное подтверждение
+    // 9. неверное подтверждение не закрывает диалог
     @Test
     void invalidApprovalKeepsDialog() {
         fillUntilApproving();
 
-        dialog.handle("может быть");
+        assertTrue(dialog.handle("может быть").contains("да"));
         assertFalse(dialog.isFinished());
-        assertEquals(DialogState.APPROVING, dialog.state());
         assertTrue(storage.getAll().isEmpty());
 
         dialog.handle("Да");
@@ -157,35 +142,38 @@ class SubmissionDialogTest {
         assertEquals(1, storage.getAll().size());
     }
 
-    // 10. проверка валидации на точку при вводе баллов
+    // 10. запятая в балле принимается
     @Test
     void commaScoreIsAccepted() {
         dialog.handle("Иванов");
         dialog.handle("ООП");
-        dialog.handle("24-09-2026");
+        dialog.handle("24-09-2027");
 
         assertTrue(dialog.handle("1,5").contains("1.5"));
         dialog.handle("да");
 
-        assertEquals(1.5, storage.getAll().getFirst().score());
+        assertEquals(1.5, storage.getAll().getFirst().score(), 0.0001);
     }
 
-    // 11. проверка на дубликаты
+    // 11. три попытки можно, четвёртая блокируется
     @Test
-    void duplicateSubmissionIsRejected() {
-        fillUntilApproving();
-        dialog.handle("да");
+    void fourthAttemptIsRejected() {
+        for (int i = 0; i < 3; i++) {
+            SubmissionDialog next = new SubmissionDialog(new SubmissionService(storage, exporter));
+            next.handle("Иванов, Петров");
+            next.handle("ООП");
+            next.handle("24-09-2027");
+            next.handle("2");
+            assertTrue(next.handle("да").contains("Успешно создана запись"));
+        }
+        assertEquals(3, storage.getAll().size());
 
-        SubmissionDialog second = new SubmissionDialog(new SubmissionService(storage, exporter));
-        second.handle("Иванов, Петров");
-        second.handle("ООП");
-        second.handle("24-09-2026");
-        second.handle("2");
+        SubmissionDialog fourth = new SubmissionDialog(new SubmissionService(storage, exporter));
+        fourth.handle("Иванов, Петров");
+        String answer = fourth.handle("ООП");
 
-        String answer = second.handle("да");
-
-        assertTrue(answer.contains("Ошибка валидации"));
-        assertTrue(second.isFinished());
-        assertEquals(1, storage.getAll().size());
+        assertTrue(answer.contains("Использовано 3 попытки"));
+        assertTrue(fourth.isFinished());
+        assertEquals(3, storage.getAll().size());
     }
 }
