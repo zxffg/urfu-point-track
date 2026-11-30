@@ -27,7 +27,7 @@ class ProgressServiceTest {
             }
 
             public List<TelegramAccount> readUsers() {
-                return List.of(new TelegramAccount("Иванов", "@Student"), new TelegramAccount("Петров", "another"));
+                return List.of(new TelegramAccount("Иванов", 1L), new TelegramAccount("Петров", 2L));
             }
         };
         submissions = new SubmissionService(new Storage(), exporter);
@@ -37,20 +37,20 @@ class ProgressServiceTest {
     // 1. студенты видят только свою успеваемость
     @Test
     void studentSeesOnlyOwnScore() throws Exception {
-        assertEquals("Иванов: 42", service.handle(1, "student", BotCommand.POINTS));
-        assertFalse(service.handle(1, "student", BotCommand.POINTS).contains("Петров"));
-        assertTrue(service.handle(1, null, BotCommand.POINTS).contains("username"));
-        assertTrue(service.handle(1, "missing", BotCommand.POINTS).contains("не найден"));
+        assertEquals("Иванов: 42", service.handle(1L, "student", BotCommand.POINTS));
+        assertFalse(service.handle(1L, "student", BotCommand.POINTS).contains("Петров"));
+        assertTrue(service.handle(0L, null, BotCommand.POINTS).contains("userId"));
+        assertTrue(service.handle(999L, "missing", BotCommand.POINTS).contains("не найден"));
     }
 
     // 2. запрещен доступ если не админ
     @Test
     void groupIsRestrictedByNumericId() throws Exception {
-        assertEquals("Доступ запрещен.", service.handle(1, "admin", BotCommand.GROUP));
-        assertTrue(service.handle(100, null, BotCommand.GROUP).contains("Петров: 30"));
+        assertEquals("Доступ запрещен.", service.handle(1L, "admin", BotCommand.GROUP));
+        assertTrue(service.handle(100L, null, BotCommand.GROUP).contains("Петров: 30"));
     }
 
-    // 3. проверка на дубли в юзернейме
+    // 3. проверка на дубли в telegram id
     @Test
     void duplicateUsernameIsRejected() throws Exception {
         Progress duplicates = new Progress() {
@@ -59,12 +59,12 @@ class ProgressServiceTest {
             }
 
             public List<TelegramAccount> readUsers() {
-                return List.of(new TelegramAccount("Петров", "student"), new TelegramAccount("Петров", "@Student"));
+                return List.of(new TelegramAccount("Петров", 1L), new TelegramAccount("Петров", 1L));
             }
         };
         ProgressService duplicateService = new ProgressService(duplicates, Set.of(), submissions);
 
-        assertTrue(duplicateService.handle(1, "student", BotCommand.POINTS).contains("повторяющиеся"));
+        assertTrue(duplicateService.handle(1L, "student", BotCommand.POINTS).contains("повторяющиеся"));
     }
 
     // 4. проверка админ не админ (тут надо вставить айди любого админа из перменной окружения)

@@ -12,7 +12,7 @@ public class SheetLayout {
     public final static String SUBMISSIONS = "A2:F";        // диапазон, в котором лежат решения
 
     public final static String SUMMARY_SCORES = "A2:B";     // сводка/фамилия и итог
-    public final static String SUMMARY_USERS = "D2:E";      // сводка/фамилия и username
+    public final static String SUMMARY_USERS = "D2:E";      // сводка/фамилия и userId
     public final static String SUMMARY_ROSTER = "D2:D";     // сводка/только фамилии
     public final static String SUMMARY_CLEAR = "A:B";       // сводка/что стирать перед новой сводкой
     public final static String SUMMARY_WRITE = "A1";        // сводка/куда писать новую сводку

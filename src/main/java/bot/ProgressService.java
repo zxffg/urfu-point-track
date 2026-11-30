@@ -62,10 +62,10 @@ public class ProgressService {
                 yield "Итоги пересчитаны.";
             }
             case POINTS -> {
-                if (username == null || username.isBlank()) {
-                    yield "Укажите username в настройках Telegram.";
+                if (userId == 0) {
+                    yield "Укажите userId в настройках таблицы.";
                 }
-                yield ownScore(username);
+                yield ownScore(userId);
             }
             case ADD_SUBMISSION -> {
                 if (!isAdmin(userId)) {
@@ -114,16 +114,15 @@ public class ProgressService {
         return result.toString();
     }
 
-    private String ownScore(String username) throws IOException {
+    private String ownScore(long userId) throws IOException {
         List<TelegramAccount> accounts = progress.readUsers().stream()
-                .filter(account -> normalize(account.username()).equals(normalize(username)))
-                .toList();
+                .filter(account -> account.userId() == userId).toList();
 
         if (accounts.size() > 1) {
             return "Найдены повторяющиеся записи пользователя. Обратитесь к преподавателю.";
         }
         if (accounts.isEmpty()) {
-            return "Ваш username не найден в таблице. Обратитесь к преподавателю.";
+            return "Ваш userId не найден в таблице. Обратитесь к преподавателю.";
         }
         String student = accounts.getFirst().surname();
 

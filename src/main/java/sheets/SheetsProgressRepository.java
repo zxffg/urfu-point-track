@@ -75,9 +75,19 @@ public class SheetsProgressRepository implements Progress {
         for (List<Object> row : rows) {
             if (row.size() >= 2) {
                 String surname = row.get(0).toString();
-                String username = row.get(1).toString();
+                Object value = row.get(1);
+                long userId;
+                if (value instanceof Number num) {
+                    userId = num.longValue();
+                } else {
+                    try {
+                        userId = Long.parseLong(value.toString().strip());
+                    } catch (NumberFormatException e) {
+                        continue;
+                    }
+                }
 
-                accounts.add(new TelegramAccount(surname, username));
+                accounts.add(new TelegramAccount(surname, userId));
             }
         }
         return accounts;
