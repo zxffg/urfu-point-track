@@ -56,16 +56,27 @@ public class PointBot implements LongPollingSingleThreadUpdateConsumer {
         }
 
         try {
-            send(chatId, answerText, keyboard(admin, progressService.isActiveState(userId)));
+            send(chatId, answerText, keyboard(admin, progressService.isActiveState(userId), answerText));
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
     // реплай клавиатуры
-    private ReplyKeyboardMarkup keyboard(boolean admin, boolean dialogActive) {
+    private ReplyKeyboardMarkup keyboard(boolean admin, boolean dialogActive, String answerText) {
         var builder = ReplyKeyboardMarkup.builder().resizeKeyboard(true);
+
         if (dialogActive) {
+            boolean isConfirmStep = answerText != null
+                    && (answerText.contains("Подтвердить") || answerText.toLowerCase().contains("да / нет") || answerText.contains("Удалить?"));
+            if (isConfirmStep) {
+                // Показываем кнопки подтверждения:
+                return builder
+                        .keyboardRow(new KeyboardRow("Да", "Нет"))
+                        .keyboardRow(new KeyboardRow("Отмена"))
+                        .build();
+            }
+            // На остальных шагах диалога показываем только Отмену:
             return builder
                     .keyboardRow(new KeyboardRow("Отмена"))
                     .build();
