@@ -3,7 +3,6 @@ package submission;
 import console.FakeExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import sheets.ResultExporter;
 import storage.Exercise;
 import storage.Storage;
 import storage.Team;
@@ -167,19 +166,9 @@ class SubmissionServiceTest {
                 new Exercise("ООП", future), 2.0);
         storage.init(List.of(created));
 
-        ResultExporter failing = new ResultExporter() {
-            public void export(Submission submission) {}
+        exporter.failOnDelete();
+        assertThrows(IOException.class, () -> service.deleteSubmission(created));
 
-            public void deleteSubmission(Submission submission) throws IOException {
-                throw new IOException("boom");
-            }
-
-            public void rewriteSummary() {}
-        };
-
-        SubmissionService failingService = new SubmissionService(storage, failing);
-
-        assertThrows(IOException.class, () -> failingService.deleteSubmission(created));
         assertEquals(1, storage.getAll().size());
     }
 }
