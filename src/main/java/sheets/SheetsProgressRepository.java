@@ -8,6 +8,7 @@ import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.sheets.v4.Sheets;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
+import config.AppConfig;
 import storage.Exercise;
 import storage.Team;
 import submission.Submission;
@@ -127,7 +128,7 @@ public class SheetsProgressRepository implements Progress {
             try {
                 deadline = LocalDate.parse(row.get(4).toString().strip(), formatter);
             } catch (Exception e) {
-                deadline = LocalDate.now(); // если дата повреждена
+                deadline = LocalDate.now(AppConfig.TIME_ZONE); // если дата повреждена
             }
 
             // баллы

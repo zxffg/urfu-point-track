@@ -47,6 +47,12 @@ public class Storage {
     /// получение списка всех задач
     public List<Submission> getAll() { return Collections.unmodifiableList(submissionsList); }
 
+    /// получение последних n записей
+    public List<Submission> getLast(int limit) {
+        int from = Math.max(0, submissionsList.size() - limit);
+        return List.copyOf(submissionsList.subList(from, submissionsList.size()));
+    }
+
     /// поиск сдачи по айди
     public Submission getByID(int id) throws NoSuchElementException {
         for (Submission submission : submissionsList) {

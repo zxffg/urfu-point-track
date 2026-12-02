@@ -15,6 +15,7 @@ import com.google.api.services.sheets.v4.model.Spreadsheet;
 import com.google.api.services.sheets.v4.model.ValueRange;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
+import config.AppConfig;
 import submission.Submission;
 
 import java.io.FileInputStream;
@@ -66,7 +67,7 @@ public class SheetsExporter implements ResultExporter {
         row.add(submission.exercise().name());
         LocalDate deadline = submission.exercise().deadline();
         if (deadline != null) {
-            String formattedDate = deadline.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            String formattedDate = deadline.format(AppConfig.DEADLINE_FORMAT);
             row.add(formattedDate);
         } else {
             row.add(""); // на случай, если дедлайна почему-то нет

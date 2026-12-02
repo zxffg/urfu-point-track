@@ -1,6 +1,5 @@
 import bot.PointBot;
 import bot.ProgressService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import console.ChoiceMode;
 import console.ConsoleHandler;
 import console.ModeOption;
@@ -29,11 +28,17 @@ public class Main {
         String spreadsheetId = System.getenv("SHEETS_SPREADSHEET_ID");
         String botToken = System.getenv("TELEGRAM_BOT_TOKEN");
 
-        Optional<ModeOption> runMode = ChoiceMode.choiceMode();
-        if (runMode.isEmpty()) {
-            return;
+        // при деплое создается переменная окружения RUN_MODE - она отвечает за автоматический выбор режима работы
+        String envMode = System.getenv("RUN_MODE");
+        Optional<ModeOption> runMode;
+
+        if ("TELEGRAM_BOT".equalsIgnoreCase(envMode)) {
+            runMode = Optional.of(ModeOption.TELEGRAM_BOT);
+        } else {
+            runMode = ChoiceMode.choiceMode();
         }
 
+        if (runMode.isEmpty()) { return; }
         ModeOption mode = runMode.get();
         if (credentialsPath == null || spreadsheetId == null) {
             System.out.println("Не заданы SHEETS_CREDENTIALS_PATH / SHEETS_SPREADSHEET_ID");
