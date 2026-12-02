@@ -154,9 +154,9 @@ class ProgressServiceTest {
         assertEquals("Запись удалена.", service.handleDialog(100, "да"));
 
         assertFalse(service.isActiveState(100));
-        assertEquals(1, submissions.getAllSubmissions().size());
+        assertEquals(1, submissions.getLastSubmissions().size());
         assertEquals("Иванов",
-                submissions.getAllSubmissions().getFirst().team().surnames().getFirst());
+                submissions.getLastSubmissions().getFirst().team().surnames().getFirst());
     }
 
     // 13. удаление: неверный номер не сбрасывает состояние

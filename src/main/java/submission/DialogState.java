@@ -1,4 +1,4 @@
-package bot;
+package submission;
 
 public enum DialogState {
     SURNAMES,

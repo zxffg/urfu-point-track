@@ -3,11 +3,11 @@ package bot;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import submission.Submission;
+import submission.DeleteSubmissionDialog;
+import submission.SubmissionDialog;
 import submission.SubmissionService;
 
 public class ProgressService {
@@ -15,28 +15,22 @@ public class ProgressService {
     private final SubmissionService submissionService;
     private final Set<Long> admins;
     private final Map<Long, SubmissionDialog> dialogs; // активные диалоги пользователей
-    private final Map<Long, List<Submission>> deletePages; // что показали при удалении
-    private final Map<Long, Submission> deleteChoices;
+    private final Map<Long, DeleteSubmissionDialog> deleteDialogs;
 
     public ProgressService(Progress progress, Set<Long> admins, SubmissionService submissionService) {
         this.progress = progress;
         this.admins = Set.copyOf(admins);
         this.submissionService = submissionService;
         this.dialogs = new HashMap<>();
-        this.deletePages = new HashMap<>();
-        this.deleteChoices = new HashMap<>();
+        this.deleteDialogs = new HashMap<>();
     }
 
     public boolean isActiveState(long userId) {
-        return dialogs.containsKey(userId) || deletePages.containsKey(userId);
+        return dialogs.containsKey(userId) || deleteDialogs.containsKey(userId);
     }
 
     public boolean isAdmin(long userId) {
         return admins.contains(userId);
-    }
-
-    private String normalize(String value) {
-        return value.strip().replaceFirst("^@", "").toLowerCase(Locale.ROOT);
     }
 
     public String handle(long userId, String username, BotCommand command) throws IOException {
@@ -46,7 +40,8 @@ public class ProgressService {
                     yield "Команды: /points - мои баллы.";
                 }
                 yield "Команды: /group - успеваемость группы, /recalculate - пересчитать итоги, "
-                        + "/add_submission - добавить запись, /delete_submission - удалить запись.";
+                        + "/add_submission - добавить запись, /delete_submission - удалить запись."
+                        + "администратор: @vladnowords";
             }
             case GROUP -> {
                 if (!isAdmin(userId)) {
@@ -99,8 +94,13 @@ public class ProgressService {
             return answer;
         }
 
-        if (deletePages.containsKey(userId)) {
-            return handleDelete(userId, text);
+        DeleteSubmissionDialog deleteDialog = deleteDialogs.get(userId);
+        if (deleteDialog != null) {
+            String answer = deleteDialog.handle(text);
+            if (deleteDialog.isFinished()) {
+                deleteDialogs.remove(userId);
+            }
+            return answer;
         }
 
         return "Диалог не найден. Начните заново: /add_submission";
@@ -140,89 +140,30 @@ public class ProgressService {
     }
 
     private String addSubmissionState(long userId) {
-        deletePages.remove(userId);
-        deleteChoices.remove(userId);
-        dialogs.put(userId, new SubmissionDialog(submissionService));
-        return "Введите фамилии (от 1 до 3):";
+        deleteDialogs.remove(userId);
+        deleteDialogs.remove(userId);
+        SubmissionDialog dialog = new SubmissionDialog(submissionService);
+        dialogs.put(userId, dialog);
+        return dialog.start();
     }
 
     // показываем 5 последних записей и запоминаем их для пользователя
     private String startDelete(long userId) {
-        List<Submission> all = submissionService.getAllSubmissions();
-        if (all.isEmpty()) {
-            return "Нет записей для удаления.";
-        }
-
-        List<Submission> page = List.copyOf(all.subList(Math.max(0, all.size() - 5), all.size()));
         dialogs.remove(userId);
-        deletePages.put(userId, page);
-        deleteChoices.remove(userId);
-
-        StringBuilder result = new StringBuilder("Последние записи:\n");
-        for (int i = 0; i < page.size(); i++) {
-            result.append(i + 1).append(") ").append(describe(page.get(i))).append('\n');
+        DeleteSubmissionDialog dialog = new DeleteSubmissionDialog(submissionService);
+        String answer = dialog.start();
+        if (!dialog.isFinished()) { // если записей нет - не оставляем активный диалог
+            deleteDialogs.put(userId, dialog);
         }
-        result.append("Введите номер от 1 до ").append(page.size()).append(" или «Отмена».");
-        return result.toString();
-    }
-
-    private String handleDelete(long userId, String text) {
-        String input = text == null ? "" : text.strip();
-        Submission chosen = deleteChoices.get(userId);
-
-        // шаг 2: подтверждение
-        if (chosen != null) {
-            String answer = input.toLowerCase(Locale.ROOT);
-            if (answer.equals("да")) {
-                deletePages.remove(userId);
-                deleteChoices.remove(userId);
-                try {
-                    submissionService.deleteSubmission(chosen);
-                    return "Запись удалена.";
-                } catch (IOException | RuntimeException e) {
-                    return "Ошибка удаления: " + e.getMessage();
-                }
-            }
-            if (answer.equals("нет")) {
-                deletePages.remove(userId);
-                deleteChoices.remove(userId);
-                return "Удаление отменено.";
-            }
-            return "Напишите «да» или «нет».";
-        }
-
-        // шаг 1: выбор номера
-        List<Submission> page = deletePages.get(userId);
-        int number;
-        try {
-            number = Integer.parseInt(input);
-        } catch (NumberFormatException e) {
-            return "Введите номер от 1 до " + page.size() + " или «Отмена».";
-        }
-        if (number < 1 || number > page.size()) {
-            return "Введите номер от 1 до " + page.size() + " или «Отмена».";
-        }
-
-        Submission selected = page.get(number - 1);
-        deleteChoices.put(userId, selected);
-        return "Удалить запись " + number + ": " + describe(selected) + "?\nНапишите «да» или «нет».";
+        return answer;
     }
 
     private String cancel(long userId) {
         if (dialogs.remove(userId) != null) {
             return "Добавление записи прервано.";
         }
-        if (deletePages.remove(userId) != null) {
-            deleteChoices.remove(userId);
-            return "Удаление отменено.";
-        }
+        if (deleteDialogs.remove(userId) != null) return "Удаление отменено.";
         return "Нет активного добавления.";
-    }
-
-    private String describe(Submission submission) {
-        return String.join(", ", submission.team().surnames())
-                + " | " + submission.exercise().name()
-                + " | " + format(submission.score());
     }
 
     private String format(double score) {

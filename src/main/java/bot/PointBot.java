@@ -68,7 +68,7 @@ public class PointBot implements LongPollingSingleThreadUpdateConsumer {
 
         if (dialogActive) {
             boolean isConfirmStep = answerText != null
-                    && (answerText.contains("Подтвердить") || answerText.toLowerCase().contains("да / нет") || answerText.contains("Удалить?"));
+                    && (answerText.contains("Подтвердить") || answerText.toLowerCase().contains("да / нет") || answerText.contains("Удалить запись"));
             if (isConfirmStep) {
                 // Показываем кнопки подтверждения:
                 return builder

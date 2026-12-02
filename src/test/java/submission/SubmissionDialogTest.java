@@ -1,10 +1,8 @@
-package bot;
+package submission;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import storage.Storage;
-import submission.Submission;
-import submission.SubmissionService;
 import console.FakeExporter;
 
 import java.util.List;

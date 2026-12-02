@@ -1,26 +1,16 @@
-package bot;
+package submission;
 
-import sheets.SheetLayout;
-import submission.Submission;
-import submission.SubmissionService;
+import config.AppConfig;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 // пошаговое добавление записи. логика та же, что в ConsoleHandler.addSubmission(),
 public class SubmissionDialog {
-    private static final double MAX_SCORE = 2.0;
-    private static final DateTimeFormatter DEADLINE_FORMAT = DateTimeFormatter
-            .ofPattern("dd-MM-uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
-
     private final SubmissionService service;
 
     private DialogState state = DialogState.SURNAMES;
@@ -40,6 +30,10 @@ public class SubmissionDialog {
         return finished;
     }
 
+    public String start() {
+        return "Введите фамилии (от 1 до 3):";
+    }
+
     public String handle(String text) {
         if (isFinished()) return "Диалог окончен";
         String input = text == null ? "" : text.strip();
@@ -56,7 +50,7 @@ public class SubmissionDialog {
         List<String> parsed = Arrays.stream(input.split("[,\\s]+"))
                 .filter(value -> !value.isBlank())
                 .toList();
-        if (parsed.isEmpty() || parsed.size() > SheetLayout.TEAM_SIZE) {
+        if (parsed.isEmpty() || parsed.size() > AppConfig.MAX_TEAM_SIZE) {
             return "В команде должно быть от 1 до 3 человек. Введите фамилии ещё раз:";
         }
         surnames = parsed;
@@ -69,31 +63,31 @@ public class SubmissionDialog {
             return "Название задачи не может быть пустым. Введите название задачи ещё раз:";
         }
         exerciseName = input;
-        attemptNumber = service.attempts(surnames, exerciseName) + 1;
-        if (attemptNumber > SubmissionService.MAX_ATTEMPTS) {
+        attemptNumber = service.countAttempts(surnames, exerciseName) + 1;
+        if (attemptNumber > AppConfig.MAX_ATTEMPTS) {
             finished = true;
             return "Использовано 3 попытки. Больше сдать нельзя.";
         }
-        existingDeadline = service.deadlineFor(surnames, exerciseName);
+        existingDeadline = service.getDeadline(surnames, exerciseName);
         state = DialogState.DEADLINE;
 
         if (existingDeadline != null) {
-            return "Попытка " + attemptNumber + " из " + SubmissionService.MAX_ATTEMPTS + "\n" +
-                    "Дедлайн уже задан: *" + existingDeadline.format(DEADLINE_FORMAT) + "*." + "\n" +
-                    "Оставьте пусто, чтобы сохранить или введите новый:";
+            return "Попытка " + attemptNumber + " из " + AppConfig.MAX_ATTEMPTS + "\n" +
+                    "Дедлайн уже задан: " + existingDeadline.format(AppConfig.DEADLINE_FORMAT) + "." + "\n" +
+                    "Оставьте точку \".\" или \"-\", чтобы сохранить текущий или введите новый:";
         } else {
-            return "Попытка " + attemptNumber + " из " + SubmissionService.MAX_ATTEMPTS + "\n" +
+            return "Попытка " + attemptNumber + " из " + AppConfig.MAX_ATTEMPTS + "\n" +
                     "Введите дедлайн задачи в формате 'DD-MM-YYYY':";
         }
     }
 
     private String handleDeadline(String input) {
-        if (input.isBlank()) {
-            deadline = existingDeadline != null ? existingDeadline : LocalDate.now(ZoneId.of("Asia/Yekaterinburg"))
-                                                                            .plusWeeks(3L);
+        if (input.isBlank() || input.equals(".") || input.equals("-")) {
+            deadline = existingDeadline != null ? existingDeadline : LocalDate.now(AppConfig.TIME_ZONE)
+                                                                            .plusWeeks(AppConfig.DEFAULT_DEADLINE_WEEKS);
         } else {
             try {
-                deadline = LocalDate.parse(input, DEADLINE_FORMAT);
+                deadline = LocalDate.parse(input, AppConfig.DEADLINE_FORMAT);
             } catch (DateTimeParseException e) {
                 return "Неверный формат. Ожидается 'DD-MM-YYYY'. Введите дедлайн ещё раз:";
             }
@@ -109,18 +103,18 @@ public class SubmissionDialog {
         } catch (NumberFormatException e) {
             return "Некорректный формат балла. Введите число от 0 до 2:";
         }
-        if (!Double.isFinite(parsed) || parsed < 0 || parsed > MAX_SCORE) {
+        if (!Double.isFinite(parsed) || parsed < AppConfig.MIN_SCORE || parsed > AppConfig.MAX_SCORE) {
             return "Балл должен быть от 0 до 2. Введите балл ещё раз:";
         }
-        double effective = service.effectiveScore(deadline, parsed);
+        double effective = service.calculateEffectiveScore(deadline, parsed);
         score = parsed;
         state = DialogState.APPROVING;
 
         return "Проверьте запись:\n"
-                + "Попытка " + attemptNumber + " из " + SubmissionService.MAX_ATTEMPTS + "\n"
+                + "Попытка " + attemptNumber + " из " + AppConfig.MAX_ATTEMPTS + "\n"
                 + "Команда: " + String.join(", ", surnames) + "\n"
                 + "Задание: " + exerciseName + "\n"
-                + "Дедлайн: " + deadline.format(DEADLINE_FORMAT) + "\n"
+                + "Дедлайн: " + deadline.format(AppConfig.DEADLINE_FORMAT) + "\n"
                 + "Баллы (после дедлайна <=1): " + String.format(Locale.ROOT, "%.1f", Math.min(effective, score)) + "\n"
                 + "Подтвердить? Напишите «да» или «нет».";
     }
