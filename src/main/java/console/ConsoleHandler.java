@@ -2,32 +2,26 @@
 
 package console;
 
-import storage.*;
+import submission.DeleteSubmissionDialog;
 import submission.Submission;
+import submission.SubmissionDialog;
 import submission.SubmissionService;
 
 import java.io.IOException;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
-import java.time.format.DateTimeParseException;
 import java.util.*;
 
-// Класс ConsoleHandler принимает ввод пользователя и создает запись
-// в таблице.
+/// Класс ConsoleHandler принимает ввод пользователя и создает запись
+/// в таблице.
 public class ConsoleHandler {
     private final SubmissionService service;
     private final Scanner scanner;
-
-    // Для валидации score
-    private static final double MAX_SCORE = 2.0;
 
     public ConsoleHandler(SubmissionService service) {
         this.service = service;
         this.scanner = new Scanner(System.in);
     }
 
-    // run() функция - старт и выбор менюшки
+    /// старт и менюшка в режиме работы терминала
     public void run() {
         while (true) {
             printMenu();
@@ -43,6 +37,7 @@ public class ConsoleHandler {
                 case ADD_SUBMISSION -> addSubmission();
                 case SHOW_ALL -> showAll();
                 case REWRITE_SUMMARY -> rewriteSummary();
+                case DELETE_SUBMISSION -> deleteSubmission();
                 case EXIT -> { return; }
                 default -> System.out.println("Неизвестная команда.");
             }
@@ -67,64 +62,33 @@ public class ConsoleHandler {
         }
     }
 
-    // Получение данных для метода createSubmission()
+    /// Ветвление "Добавить запись". Получаем данные для метода createSubmission()
     private void addSubmission() {
-        // 1. фамилии
-        System.out.println("Введите фамилии (от 1 до 3):");
-        String rawSurnames = scanner.nextLine().trim();
-        List<String> surnames = Arrays.stream(rawSurnames.split("[,\\s]+"))
-                .filter(s -> !s.isBlank())
-                .toList();
-        if (surnames.isEmpty() || surnames.size() > 3) {
-            System.out.println("В команде должно быть от 1 до 3 человек.");
-            return;
-        }
+        SubmissionDialog dialog = new SubmissionDialog(service);
+        System.out.println(dialog.start() + " (или «Отмена» для выхода)");
 
-        // 2. название задачи
-        System.out.println("Введите название задачи:");
-        String exerciseName = scanner.nextLine();
-        if (exerciseName.isBlank()) {
-            System.out.println("Название задачи не может быть пустым.");
-            return;
-        }
-
-        // 3. дедлайн задачи
-        System.out.println("Введите дедлайн задачи в формате 'DD-MM-YYYY':");
-        LocalDate deadline;
-        try {
-            DateTimeFormatter formatter = DateTimeFormatter // форматирование дат
-                    .ofPattern("dd-MM-uuuu")
-                    .withResolverStyle(ResolverStyle.STRICT);
-            deadline = LocalDate.parse(scanner.nextLine().trim(), formatter);
-        } catch (DateTimeParseException e) {
-            System.out.println("Неверный формат. Ожжидается 'DD-MM-YYYY'.");
-            return;
-        }
-
-        // 4. оценка
-        System.out.println("Укажите количество баллов за задачу (от 0 до 2):");
-        double score;
-        try {
-            String inputScore = scanner.nextLine().trim().replace(",", ".");
-            score = Double.parseDouble(inputScore);
-            if (score < 0 || score > MAX_SCORE) {
-                System.out.println("Балл должен быть от 0 до 2.");
+        while (!dialog.isFinished()) {
+            String input = scanner.nextLine();
+            if (input.strip().equalsIgnoreCase("отмена")) {
+                System.out.println("Добавление отменено.");
                 return;
             }
-        } catch (NumberFormatException e) {
-            System.out.println("Некорректный формат балла.");
-            return;
+            System.out.println(dialog.handle(input));
         }
+    }
 
-        // 5. создание Submission
-        try {
-            Submission submission = service.createSubmission(surnames, exerciseName, deadline, score);
-            System.out.printf("Успешно создана запись: команда - %s | задание - %s | баллы - %.1f%n",
-                    submission.team().surnames(), submission.exercise().name(), submission.score());
-        } catch (IllegalArgumentException e) {
-            System.out.println("Ошибка валидации: " + e.getMessage());
-        } catch (IOException e) {
-            System.out.println("Ошибка сохранения: " + e.getMessage());
+    /// удаление записи: показываем 5 последних, выбираем номер, подтверждаем
+    private void deleteSubmission() {
+        DeleteSubmissionDialog dialog = new DeleteSubmissionDialog(service);
+        System.out.println(dialog.start());
+
+        while (!dialog.isFinished()) {
+            String input = scanner.nextLine();
+            if (input.strip().equalsIgnoreCase("отмена")) {
+                System.out.println("Удаление отменено.");
+                return;
+            }
+            System.out.println(dialog.handle(input));
         }
     }
 
@@ -132,6 +96,7 @@ public class ConsoleHandler {
         List<Submission> submissions = service.getAllSubmissions();
         if (submissions.isEmpty()) {
             System.out.println("Нет ни одной записи.");
+            return;
         }
 
         for (Submission sub : submissions) {

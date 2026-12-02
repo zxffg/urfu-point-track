@@ -8,6 +8,7 @@ import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.sheets.v4.Sheets;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
+import config.AppConfig;
 import storage.Exercise;
 import storage.Team;
 import submission.Submission;
@@ -75,9 +76,19 @@ public class SheetsProgressRepository implements Progress {
         for (List<Object> row : rows) {
             if (row.size() >= 2) {
                 String surname = row.get(0).toString();
-                String username = row.get(1).toString();
+                Object value = row.get(1);
+                long userId;
+                if (value instanceof Number num) {
+                    userId = num.longValue();
+                } else {
+                    try {
+                        userId = Long.parseLong(value.toString().strip());
+                    } catch (NumberFormatException e) {
+                        continue;
+                    }
+                }
 
-                accounts.add(new TelegramAccount(surname, username));
+                accounts.add(new TelegramAccount(surname, userId));
             }
         }
         return accounts;
@@ -117,7 +128,7 @@ public class SheetsProgressRepository implements Progress {
             try {
                 deadline = LocalDate.parse(row.get(4).toString().strip(), formatter);
             } catch (Exception e) {
-                deadline = LocalDate.now(); // если дата повреждена
+                deadline = LocalDate.now(AppConfig.TIME_ZONE); // если дата повреждена
             }
 
             // баллы
