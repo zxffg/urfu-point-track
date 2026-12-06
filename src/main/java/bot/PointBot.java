@@ -14,7 +14,7 @@ public class PointBot implements LongPollingSingleThreadUpdateConsumer {
     private final TelegramClient telegramClient;   // клиент: через него на сервер идут сообщения
     private final ProgressService progressService; // сводная таблица с результатами и админы
 
-    public PointBot(String botToken, ProgressService progressService) { // ПРОКСИ: это старый варинт
+    public PointBot(String botToken, ProgressService progressService) {
         this.telegramClient = new OkHttpTelegramClient(botToken);
         this.progressService = progressService;
     }

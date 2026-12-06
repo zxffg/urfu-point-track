@@ -3,11 +3,7 @@ import bot.ProgressService;
 import console.ChoiceMode;
 import console.ConsoleHandler;
 import console.ModeOption;
-import okhttp3.Credentials;
-import okhttp3.OkHttpClient;
-import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
-import org.telegram.telegrambots.meta.generics.TelegramClient;
 import sheets.ResultExporter;
 import sheets.SheetLayout;
 import sheets.SheetsExporter;
@@ -16,11 +12,16 @@ import storage.Storage;
 import submission.SubmissionService;
 
 import java.net.InetSocketAddress;
-import java.net.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+//! деплой
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
 
 public class Main {
     public static void main(String[] args) {
@@ -73,6 +74,10 @@ public class Main {
     private static void startTelegramBot(String botToken, ProgressService progressService) {
         try (TelegramBotsLongPollingApplication botsApplication = new TelegramBotsLongPollingApplication()) {
             botsApplication.registerBot(botToken, new PointBot(botToken, progressService));
+
+            //! Старт сервера
+            startPingServer();
+
             Thread.currentThread().join();
         } catch (Exception e) {
             e.printStackTrace();
@@ -97,37 +102,28 @@ public class Main {
                 .collect(Collectors.toSet());
     }
 
-    private static TelegramClient telegramProxy(String botToken) {
-        // 1. настраиваем прокси
-        String proxyHost = "";
-        int proxyPort = 0;
-        String proxyUser = "";
-        String proxyPass = "";
+    /// Сервер, который нужен для того, чтобы Render не усыплял контейнер при бездействии.
+    /// Так как бот написан с использованием Long Polling опроса, то ему необходимо постоянно
+    /// находиться в ожидании обновлений от сервера/сообщений от пользователя.
+    /// При GET запросе - отвечаем двумя байтами. На этом все. При опросе сервера раз в 10-15 минут
+    /// Render не даст контейнеру уснуть.
+    private static int getPort() {
+        String port = System.getenv().getOrDefault("PORT", "10000");
+        return Integer.parseInt(port);
+    }
 
-        Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, proxyPort));
-        OkHttpClient okHttpClient = new OkHttpClient.Builder()
-                .proxy(proxy)
-                .proxyAuthenticator((route, response) -> {
-                    String credential = Credentials.basic(proxyUser, proxyPass); // с авторизацией
-                    return response.request().newBuilder()
-                            .header("Proxy-Authorization", credential)
-                            .build();
-                })
-                .build();
-        // 2. отдаем TelegramClient с этим прокси
-        return new OkHttpTelegramClient(okHttpClient, botToken);
-        /* оастальная настрока происходит руками:
-         3. передаем okHttpClient в TelegramBotsLongPollingApplication (для получения сообщений)
-         Вместо `TelegramBotsLongPollingApplication botsApplication = new TelegramBotsLongPollingApplication()`
-         делаем так TelegramBotsLongPollingApplication(ObjectMapper::new, () -> okHttpClient);
-
-         и в pointBot вместо botToken передаем telegramClient (то, что возвращает эта функция и в
-
-         Дополнительно надо изменить конструктор PointBot на этот:
-         public PointBot(TelegramClient telegramClient, ProgressService progressService) {
-            this.telegramClient = telegramClient;
-            this.progressService = progressService;
-         }
-         */
+    private static void startPingServer() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(getPort()), 0);
+        server.createContext("/", exchange -> {
+            byte[] response = "Ok".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+            exchange.sendResponseHeaders(200, response.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(response);
+            }
+        });
+        server.setExecutor(null);
+        server.start();
+        System.out.println("Сервер keep-alive запущен. Слушает порт: " + getPort());
     }
 }

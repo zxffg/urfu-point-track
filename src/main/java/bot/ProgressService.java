@@ -40,7 +40,7 @@ public class ProgressService {
                     yield "Команды: /points - мои баллы.";
                 }
                 yield "Команды: /group - успеваемость группы, /recalculate - пересчитать итоги, "
-                        + "/add_submission - добавить запись, /delete_submission - удалить запись."
+                        + "/add_submission - добавить запись, /delete_submission - удалить запись." + "\n"
                         + "администратор: @vladnowords";
             }
             case GROUP -> {
