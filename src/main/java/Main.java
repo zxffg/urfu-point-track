@@ -14,7 +14,6 @@ import submission.SubmissionService;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -31,21 +30,20 @@ public class Main {
 
         // при деплое создается переменная окружения RUN_MODE - она отвечает за автоматический выбор режима работы
         String envMode = System.getenv("RUN_MODE");
-        Optional<ModeOption> runMode;
+        ModeOption runMode;
 
         if ("TELEGRAM_BOT".equalsIgnoreCase(envMode)) {
-            runMode = Optional.of(ModeOption.TELEGRAM_BOT);
+            runMode = ModeOption.TELEGRAM_BOT;
         } else {
             runMode = ChoiceMode.choiceMode();
         }
 
-        if (runMode.isEmpty()) { return; }
-        ModeOption mode = runMode.get();
+        if (runMode == ModeOption.EXIT) { return; }
         if (credentialsPath == null || spreadsheetId == null) {
             System.out.println("Не заданы SHEETS_CREDENTIALS_PATH / SHEETS_SPREADSHEET_ID");
             return;
         }
-        if (mode != ModeOption.TERMINAL && (botToken == null || botToken.isBlank())) {
+        if (runMode != ModeOption.TERMINAL && (botToken == null || botToken.isBlank())) {
             System.out.println("Для бота нужен TELEGRAM_BOT_TOKEN");
             return;
         }
@@ -61,7 +59,7 @@ public class Main {
             SubmissionService submissionService = new SubmissionService(storage, exporter);
             ProgressService progressService = new ProgressService(repository, admins(), submissionService);
 
-            switch (mode) {
+            switch (runMode) {
                 case TERMINAL -> new ConsoleHandler(submissionService).run();
                 case TELEGRAM_BOT -> startTelegramBot(botToken, progressService);
                 case HYBRID -> startHybrid(botToken, progressService, submissionService);
