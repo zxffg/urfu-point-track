@@ -22,6 +22,7 @@ public enum ModeOption {
 
     // поиск enum-значения по введённому пользователем коду
     public static Optional<ModeOption> fromCode(String code) {
+        code = code.trim();
         for (ModeOption option : values()) {
             if (option.code.equals(code)) {
                 return Optional.of(option);

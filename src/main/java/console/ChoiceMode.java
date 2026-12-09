@@ -6,8 +6,7 @@ import java.util.Scanner;
 public class ChoiceMode {
     private static final Scanner scanner = new Scanner(System.in);
 
-    // возвращает Optional<ModeOption> для Main
-    public static Optional<ModeOption> choiceMode() {
+    public static ModeOption choiceMode() {
         while (true) {
             printMode();
             String choice = scanner.nextLine();
@@ -18,15 +17,7 @@ public class ChoiceMode {
                 continue;
             }
 
-            ModeOption mode = selected.get();
-
-            // если EXIT — возвращаем пустой Optional, Main поймет, что это выход
-            if (mode == ModeOption.EXIT) {
-                return Optional.empty();
-            }
-
-            // Для всех остальных режимов — возвращаем сам режим
-            return Optional.of(mode);
+            return selected.get();
         }
     }
 

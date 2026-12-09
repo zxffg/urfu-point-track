@@ -1,4 +1,4 @@
-// ненастоящий класс для 4го теста.
+// ненастоящий класс для тестов.
 
 package console;
 
@@ -9,8 +9,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-class FakeExporter implements ResultExporter {
+public class FakeExporter implements ResultExporter {
     private final List<Submission> exported = new ArrayList<>();
+    private final List<Submission> deleted = new ArrayList<>();
+    private boolean failOnDelete = false;
+    private int rewriteSummaryCalls;
 
     @Override
     public void export(Submission submission) {
@@ -18,11 +21,31 @@ class FakeExporter implements ResultExporter {
     }
 
     @Override
-    public void rewriteSummary() throws IOException {
-
+    public void deleteSubmission(Submission submission) throws IOException {
+        if (failOnDelete) {
+            throw new IOException("boom");
+        }
+        deleted.add(submission);
     }
 
-    List<Submission> getExported() {
+    @Override
+    public void rewriteSummary() {
+        rewriteSummaryCalls++;
+    }
+
+    public void failOnDelete() {
+        this.failOnDelete = true;
+    }
+
+    public List<Submission> getExported() {
         return exported;
+    }
+
+    public List<Submission> getDeleted() {
+        return deleted;
+    }
+
+    public int getRewriteSummaryCalls() {
+        return rewriteSummaryCalls;
     }
 }

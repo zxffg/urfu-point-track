@@ -67,4 +67,48 @@ class ScoreSummaryTest {
                 new StudentScore("Иванов", 2.0)
         ), ScoreCalculator.build(submissions, List.of()));
     }
+
+    // 4. в сводку идёт последняя попытка, даже если она хуже предыдущей.
+    @Test
+    void lastAttemptWins() {
+        Exercise ex = new Exercise("Игра", LocalDate.of(2026, 12, 20));
+        List<Submission> submissions = List.of(
+                new Submission(1, new Team(List.of("Кабаев")), ex, 0.5),
+                new Submission(2, new Team(List.of("Кабаев")), ex, 1.5),
+                new Submission(3, new Team(List.of("Кабаев")), ex, 1.0)
+        );
+
+        assertEquals(List.of(new StudentScore("Кабаев", 1.0)),
+                ScoreCalculator.build(submissions, List.of()));
+    }
+
+    // 5. порядок фамилий не создаёт новую команду.
+    @Test
+    void teamOrderDoesNotMatter() {
+        Exercise ex = new Exercise("Игра", LocalDate.of(2026, 12, 20));
+        List<Submission> submissions = List.of(
+                new Submission(1, new Team(List.of("Кабаев", "Иванов")), ex, 0.5),
+                new Submission(2, new Team(List.of("Иванов", "Кабаев")), ex, 2.0)
+        );
+
+        assertEquals(List.of(
+                new StudentScore("Кабаев", 2.0),
+                new StudentScore("Иванов", 2.0)
+        ), ScoreCalculator.build(submissions, List.of("Кабаев", "Иванов")));
+    }
+
+    // 6. Разные задачи складываются, попытки одной задачи - нет.
+    @Test
+    void differentTasksAreSummed() {
+        Exercise game = new Exercise("Игра", LocalDate.of(2026, 12, 20));
+        Exercise snake = new Exercise("Змейка", LocalDate.of(2026, 12, 27));
+        List<Submission> submissions = List.of(
+                new Submission(1, new Team(List.of("Кабаев")), game, 0.5),
+                new Submission(2, new Team(List.of("Кабаев")), game, 1.0),
+                new Submission(3, new Team(List.of("Кабаев")), snake, 2.0)
+        );
+
+        assertEquals(List.of(new StudentScore("Кабаев", 3.0)),
+                ScoreCalculator.build(submissions, List.of()));
+    }
 }
